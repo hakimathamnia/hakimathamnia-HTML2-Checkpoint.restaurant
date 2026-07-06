@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Le Petit Bistro - Menu Interactif</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .plat-card .plat-description {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out, opacity 0.3s ease-out;
+            opacity: 0;
+        }
+        .plat-card:hover .plat-description {
+            max-height: 100px;
+            opacity: 1;
+            margin-top: 8px;
+        }
+        
+        .dot { height: 10px; width: 10px; background-color: #d6d3d1; border-radius: 50%; display: inline-block; transition: background-color 0.3s; cursor: pointer; }
+        .dot.active { background-color: #92400e; }
+
+        .shared-bg {
+            background-image: url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1600');
+            background-attachment: fixed;
+            background-size: cover;
+            background-repeat: no-repeat;
+            background-position: center;
+        }
+    </style>
+</head>
+<body class="bg-stone-50 text-stone-800 font-sans">
+
+    <div id="toast" class="fixed bottom-5 right-5 z-[100] bg-emerald-700 text-white px-6 py-4 rounded-xl shadow-2xl translate-y-20 opacity-0 transition-all duration-500">
+        <p id="toastMessage">Réservation confirmée !</p>
+    </div>
+
+    <div id="contactModal" class="fixed inset-0 bg-black/50 hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-8 max-w-md w-full relative shadow-2xl animate-in fade-in zoom-in duration-300">
+            <button onclick="toggleModal()" class="absolute top-4 right-4 text-stone-400 hover:text-stone-800 text-2xl">&times;</button>
+            <h2 class="text-2xl font-bold mb-6">Réserver une table</h2>
+            <form id="reservationForm" class="space-y-4">
+                <input type="text" id="nom" placeholder="Votre nom (obligatoire)" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-amber-700 outline-none" required>
+                <input type="tel" id="tel" placeholder="Numéro de téléphone" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-amber-700 outline-none">
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <input type="date" id="date" onchange="validateTime()" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-amber-700 outline-none" required>
+                    <div class="grid grid-cols-2 gap-1">
+                        <select id="heureSelect" onfocus="checkDate()" onchange="updateMinutes()" class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-amber-700 outline-none disabled:bg-stone-100 disabled:cursor-not-allowed" required disabled>
+                            <option value="">Heure</option>
+                        </select>
+                        <select id="minSelect" onfocus="checkDate()" class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-amber-700 outline-none disabled:bg-stone-100 disabled:cursor-not-allowed" required disabled>
+                            <option value="00">00</option>
+                            <option value="15">15</option>
+                            <option value="30">30</option>
+                            <option value="45">45</option>
+                        </select>
+                    </div>
+                </div>
+
+                <input type="number" id="personnes" min="1" max="10" placeholder="Nb de personnes (max 10)" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-amber-700 outline-none" required>
+                <textarea id="comment" placeholder="Commentaires (allergies, etc.)" class="w-full p-3 border rounded-lg h-20 focus:ring-2 focus:ring-amber-700 outline-none"></textarea>
+                
+                <div id="dateHint" class="text-amber-700 text-xs italic hidden">Veuillez choisir une date d'abord.</div>
+                <div id="errorMessage" class="text-red-500 text-sm font-bold hidden">Veuillez remplir tous les champs obligatoires.</div>
+                <button type="submit" class="w-full bg-amber-700 text-white py-3 rounded-lg font-bold hover:bg-amber-800 transition-all active:scale-95">Confirmer la réservation</button>
+            </form>
+        </div>
+    </div>
+
+    <header class="relative shared-bg bg-top text-white py-24 text-center">
+        <div class="absolute inset-0 bg-black/60"></div>
+        <div class="relative z-10">
+            <h1 class="text-5xl font-serif font-bold">Le Petit Bistro</h1>
+            <p class="mt-4 italic text-stone-300">Une expérience culinaire authentique</p>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto p-6 md:p-10">
+        
+        <script>
+            function scrollSection(id, direction) {
+                const container = document.getElementById(id);
+                const cardWidth = container.querySelector('.plat-card').offsetWidth + 32; 
+                container.scrollBy({ left: direction * cardWidth, behavior: 'smooth' });
+            }
+
+            function scrollToDot(containerId, dotIndex) {
+                const container = document.getElementById(containerId);
+                const scrollPos = dotIndex * (container.scrollWidth / 4);
+                container.scrollTo({ left: scrollPos, behavior: 'smooth' });
+            }
+
+            function updateDots(containerId, dotContainerId) {
+                const container = document.getElementById(containerId);
+                const dots = document.getElementById(dotContainerId).children;
+                const scrollLeft = container.scrollLeft;
+                const scrollWidth = container.scrollWidth - container.clientWidth;
+                
+                const progress = scrollWidth <= 0 ? 0 : Math.min(1, scrollLeft / scrollWidth);
+                const activeIndex = Math.round(progress * 3);
+                
+                for (let i = 0; i < dots.length; i++) {
+                    dots[i].classList.toggle('active', i === activeIndex);
+                }
+            }
+        </script>
+
+        <script>
+            function createSection(title, items, id) {
+                document.write(`
+                    <section class="my-12 relative group">
+                        <h2 class="text-3xl font-bold border-b-2 border-stone-800 pb-2 mb-8">${title}</h2>
+                        <button onclick="scrollSection('${id}', -1)" class="absolute left-0 top-1/2 -translate-y-1/2 z-10 bg-white p-3 rounded-full shadow-lg hover:bg-amber-100 hidden md:block">&larr;</button>
+                        <div id="${id}" class="flex overflow-x-auto gap-8 pb-4 no-scrollbar scroll-smooth" onscroll="updateDots('${id}', '${id}-dots')">
+                `);
+                items.forEach(item => {
+                    document.write(`
+                        <div class="plat-card min-w-[320px] bg-white rounded-xl shadow-sm hover:shadow-lg p-4 border flex flex-col transition-all">
+                            <img src="${item.img}" onerror="this.src='https://placehold.co/400x300?text=Menu'" class="w-full h-40 object-cover rounded-lg mb-4">
+                            <h3 class="font-bold text-lg">${item.name}</h3>
+                            <span class="text-amber-700 font-bold">${item.price}</span>
+                            <div class="plat-description bg-stone-50 p-2 text-sm">${item.desc}</div>
+                        </div>
+                    `);
+                });
+                document.write(`</div>
+                    <div id="${id}-dots" class="flex justify-center gap-2 mt-4">`);
+                for(let i=0; i<4; i++) {
+                    document.write(`<span class="dot ${i === 0 ? 'active' : ''}" onclick="scrollToDot('${id}', ${i})"></span>`);
+                }
+                document.write(`</div>
+                    <button onclick="scrollSection('${id}', 1)" class="absolute right-0 top-1/2 -translate-y-1/2 z-10 bg-white p-3 rounded-full shadow-lg hover:bg-amber-100 hidden md:block">&rarr;</button>
+                    </section>
+                `);
+            }
+        </script>
+
+        <script>
+            const appetizers = [
+                {name: "Soupe à l'oignon", price: "10 €", img: "https://images.unsplash.com/photo-1547592166-23ac45744acd?w=400", desc: "Une entrée délicieuse et classique."},
+                {name: "Salade Caprese", price: "15 €", img: "https://images.unsplash.com/photo-1592415486689-125cbbfcbee2?w=400", desc: "La fraîcheur italienne à votre table."},
+                {name: "Escargots", price: "18 €", img: "https://images.unsplash.com/photo-1599974579688-8dbdd335c77f?w=400", desc: "Le traditionnel classique bourguignon."},
+                {name: "Bruschetta", price: "12 €", img: "https://emilybites.com/wp-content/uploads/2023/11/Tomato-and-Goat-Cheese-Bruschetta-5b.jpg", desc: "Tomates et basilic frais sur pain grillé."},
+                {name: "Gaspacho", price: "9 €", img: "https://images.unsplash.com/photo-1506084868230-bb9d95c24759?w=400", desc: "Soupe froide de légumes de saison."},
+                {name: "Tartare", price: "16 €", img: "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=400", desc: "Boeuf cru préparé avec soin."}
+            ];
+            createSection("Appetizers", appetizers, "appetizers");
+
+            const mains = [
+                {name: "Steak Frites", price: "28 €", img: "https://images.unsplash.com/photo-1600891964599-f61ba0e24092?w=400", desc: "La pièce de boeuf tendre et ses frites maison."},
+                {name: "Saumon Grillé", price: "25 €", img: "https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=400", desc: "Saumon frais à la cuisson parfaite."},
+                {name: "Canard Confit", price: "26 €", img: "https://images.unsplash.com/photo-1599974579688-8dbdd335c77f?w=400", desc: "Fondant et croustillant à la fois."},
+                {name: "Poulet Rôti", price: "22 €", img: "https://images.unsplash.com/photo-1598103442097-8b74394b95c6?w=400", desc: "Poulet fermier rôti au jus maison."},
+                {name: "Risotto", price: "24 €", img: "https://images.unsplash.com/photo-1476124369491-e7addf5db371?w=400", desc: "Crémeux aux champignons sauvages."},
+                {name: "Burger Bistro", price: "20 €", img: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400", desc: "Burger signature au cheddar affiné."}
+            ];
+            createSection("Main Courses", mains, "mains");
+
+            const desserts = [
+                {name: "Crème Brûlée", price: "10 €", img: "https://images.unsplash.com/photo-1470124182917-cc6e71b22ecc?w=400", desc: "Caramélisée à souhait."},
+                {name: "Tarte Tatin", price: "12 €", img: "https://images.unsplash.com/photo-1576618148400-f54bed99fcfd?w=400", desc: "Aux pommes fondantes et caramélisées."},
+                {name: "Mousse Chocolat", price: "9 €", img: "https://images.unsplash.com/photo-1541783245831-57d6fb0926d3?w=400", desc: "Légère, intense et onctueuse."},
+                {name: "Macarons", price: "8 €", img: "https://images.unsplash.com/photo-1569864358642-9d1684040f43?w=400", desc: "Assortiment coloré et délicat."},
+                {name: "Tiramisu", price: "11 €", img: "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=400", desc: "Café, mascarpone et biscuit."},
+                {name: "Cheesecake", price: "10 €", img: "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?w=400", desc: "Crémeux et gourmand."}
+            ];
+            createSection("Desserts", desserts, "desserts");
+        </script>
+
+        <footer class="mt-20 relative shared-bg bg-bottom text-white min-h-[400px] flex items-center">
+            <div class="absolute inset-0 bg-black/70"></div>
+            <div class="relative z-10 p-6 md:p-10 w-full">
+                <div class="text-center mb-12">
+                    <button onclick="toggleModal()" class="bg-amber-700 text-white px-10 py-4 rounded-full font-bold text-lg hover:bg-amber-800 transition-all shadow-lg hover:shadow-xl">
+                        Réserver une table
+                    </button>
+                </div>
+                <div class="grid md:grid-cols-2 gap-12 items-center text-left max-w-6xl mx-auto">
+                    <div class="space-y-4">
+                        <h3 class="text-2xl font-bold">Le Petit Bistro</h3>
+                        <p>123 Rue de la Gastronomie, 75000 Paris</p>
+                        <p class="font-bold">Tél: 01 23 45 67 89</p>
+                        <a href="https://www.google.com/maps" target="_blank" class="text-amber-300 font-bold underline">Ouvrir dans Google Maps</a>
+                    </div>
+                    <div class="w-full h-64 rounded-xl overflow-hidden shadow-md">
+                        <iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2624.9916256937595!2d2.292292615674382!3d48.85837367928757!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x47e66e2964e34e2d%3A0x8ddca9ee380ef7e0!2sTour%20Eiffel!5e0!3m2!1sfr!2sfr!4v1655000000000!5m2!1sfr!2sfr" width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy"></iframe>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </main>
+
+    <script>
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('date').setAttribute('min', today);
+
+        function toggleModal() {
+            document.getElementById('contactModal').classList.toggle('hidden');
+        }
+
+        function checkDate() {
+            if (!document.getElementById('date').value) {
+                document.getElementById('dateHint').classList.remove('hidden');
+                setTimeout(() => document.getElementById('dateHint').classList.add('hidden'), 2000);
+            }
+        }
+
+        function validateTime() {
+            const dateInput = document.getElementById('date');
+            const hourSelect = document.getElementById('heureSelect');
+            const minSelect = document.getElementById('minSelect');
+            
+            if (dateInput.value) {
+                hourSelect.disabled = false;
+                minSelect.disabled = false;
+                document.getElementById('dateHint').classList.add('hidden');
+            }
+
+            const now = new Date();
+            const selectedDate = new Date(dateInput.value);
+            
+            hourSelect.innerHTML = '<option value="">Heure</option>';
+            const startHour = (selectedDate.toDateString() === now.toDateString()) ? now.getHours() : 11;
+            
+            for(let i = Math.max(11, startHour); i <= 23; i++) {
+                hourSelect.innerHTML += `<option value="${i}">${i}h</option>`;
+            }
+            updateMinutes();
+        }
+
+        function updateMinutes() {
+            const minSelect = document.getElementById('minSelect');
+            const hourSelect = document.getElementById('heureSelect');
+            const now = new Date();
+            const selectedDate = new Date(document.getElementById('date').value);
+            const isToday = selectedDate.toDateString() === now.toDateString();
+            
+            minSelect.innerHTML = '';
+            const minutes = ['00', '15', '30', '45'];
+            const currentHour = now.getHours();
+            const currentMinute = now.getMinutes();
+
+            minutes.forEach(m => {
+                if (isToday && parseInt(hourSelect.value) === currentHour && parseInt(m) < currentMinute) {
+                    return; 
+                }
+                minSelect.innerHTML += `<option value="${m}">${m}</option>`;
+            });
+        }
+
+        const showToast = (message) => {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').innerText = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        document.getElementById('reservationForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const nom = document.getElementById('nom').value;
+            const h = document.getElementById('heureSelect').value;
+            const m = document.getElementById('minSelect').value;
+            
+            if (nom && h !== "" && m !== "") {
+                showToast(`Merci ${nom}, réservation confirmée pour ${h}h${m}.`);
+                toggleModal();
+                this.reset();
+            } else {
+                document.getElementById('errorMessage').classList.remove('hidden');
+            }
+        });
+
+        window.onclick = function(event) {
+            const modal = document.getElementById('contactModal');
+            if (event.target == modal) {
+                toggleModal();
+            }
+        }
+    </script>
+</body>
+</html>
